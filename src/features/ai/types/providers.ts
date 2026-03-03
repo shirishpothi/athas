@@ -4,6 +4,7 @@ interface ModelProvider {
   apiUrl: string;
   requiresApiKey: boolean;
   requiresAuth?: boolean;
+  authType?: "oauth" | "token";
   models: Model[];
 }
 
@@ -328,6 +329,31 @@ export const AI_PROVIDERS: ModelProvider[] = [
     apiUrl: "http://localhost:11434/v1/chat/completions",
     requiresApiKey: false,
     models: [],
+  },
+  {
+    id: "github-copilot",
+    name: "GitHub Copilot",
+    apiUrl: "https://api.githubcopilot.com/chat/completions",
+    requiresApiKey: false,
+    requiresAuth: true,
+    authType: "oauth",
+    models: [
+      {
+        id: "gpt-4o-copilot",
+        name: "GPT-4o Copilot",
+        maxTokens: 128000,
+      },
+      {
+        id: "claude-sonnet-copilot",
+        name: "Claude Sonnet 4.5 Copilot",
+        maxTokens: 200000,
+      },
+      {
+        id: "gemini-2.5-flash-copilot",
+        name: "Gemini 2.5 Flash Copilot",
+        maxTokens: 1048576,
+      },
+    ],
   },
 ];
 

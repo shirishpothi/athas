@@ -88,8 +88,12 @@ export const getChatCompletionStream = async (
     }
 
     const apiKey = await getProviderApiToken(providerId);
-    if (!apiKey && provider.requiresApiKey) {
-      throw new Error(`${provider.name} API key not found`);
+    if (!apiKey && (provider.requiresApiKey || provider.requiresAuth)) {
+      throw new Error(
+        provider.requiresAuth
+          ? `${provider.name} authentication required`
+          : `${provider.name} API key not found`,
+      );
     }
 
     const contextPrompt = buildContextPrompt(context);
@@ -128,14 +132,31 @@ export const getChatCompletionStream = async (
       apiKey: apiKey || undefined,
     };
 
-    const headers = providerImpl.buildHeaders(apiKey || undefined);
+    // Special handling for GitHub Copilot provider
+    let headers: Record<string, string>;
+    let url: string;
+
+    if (providerId === "github-copilot") {
+      const copilotProvider = providerImpl as import("./providers/copilot-provider").CopilotProvider;
+      if (!apiKey) {
+        throw new Error("GitHub Copilot authentication required");
+      }
+      headers = await copilotProvider.buildHeadersWithToken(apiKey);
+      url = await copilotProvider.buildUrlWithToken(apiKey);
+    } else {
+      headers = providerImpl.buildHeaders(apiKey || undefined);
+      url = providerImpl.buildUrl ? providerImpl.buildUrl(streamRequest) : provider.apiUrl;
+    }
+
     const payload = providerImpl.buildPayload(streamRequest);
-    const url = providerImpl.buildUrl ? providerImpl.buildUrl(streamRequest) : provider.apiUrl;
 
     console.log(`Making ${provider.name} streaming chat request with model ${model.name}...`);
 
-    // Use Tauri's fetch for Gemini and Ollama to bypass CORS restrictions
-    const fetchFn = providerId === "gemini" || providerId === "ollama" ? tauriFetch : fetch;
+    // Use Tauri's fetch for Gemini, Ollama, and Copilot to bypass CORS restrictions
+    const fetchFn =
+      providerId === "gemini" || providerId === "ollama" || providerId === "github-copilot"
+        ? tauriFetch
+        : fetch;
     const response = await fetchFn(url, {
       method: "POST",
       headers,

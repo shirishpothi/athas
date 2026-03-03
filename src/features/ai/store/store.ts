@@ -401,8 +401,8 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
           try {
             const provider = AI_PROVIDERS.find((p) => p.id === providerId);
 
-            // If provider doesn't require an API key, set hasApiKey to true
-            if (provider && !provider.requiresApiKey) {
+            // If provider doesn't require an API key or OAuth, set hasApiKey to true
+            if (provider && !provider.requiresApiKey && !provider.requiresAuth) {
               set((state) => {
                 state.hasApiKey = true;
               });
@@ -426,8 +426,8 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
 
           for (const provider of AI_PROVIDERS) {
             try {
-              // If provider doesn't require an API key, mark it as having one
-              if (!provider.requiresApiKey) {
+              // If provider doesn't require an API key or OAuth, mark it as having one
+              if (!provider.requiresApiKey && !provider.requiresAuth) {
                 newApiKeyMap.set(provider.id, true);
                 continue;
               }
@@ -454,7 +454,7 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
               const newApiKeyMap = new Map<string, boolean>();
               for (const provider of AI_PROVIDERS) {
                 try {
-                  if (!provider.requiresApiKey) {
+                  if (!provider.requiresApiKey && !provider.requiresAuth) {
                     newApiKeyMap.set(provider.id, true);
                     continue;
                   }
@@ -470,7 +470,7 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
 
               // Update hasApiKey for current provider
               const currentProvider = AI_PROVIDERS.find((p) => p.id === providerId);
-              if (currentProvider && !currentProvider.requiresApiKey) {
+              if (currentProvider && !currentProvider.requiresApiKey && !currentProvider.requiresAuth) {
                 set((state) => {
                   state.hasApiKey = true;
                 });
@@ -498,7 +498,7 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
             const newApiKeyMap = new Map<string, boolean>();
             for (const provider of AI_PROVIDERS) {
               try {
-                if (!provider.requiresApiKey) {
+                if (!provider.requiresApiKey && !provider.requiresAuth) {
                   newApiKeyMap.set(provider.id, true);
                   continue;
                 }
@@ -514,7 +514,7 @@ export const useAIChatStore = create<AIChatState & AIChatActions>()(
 
             // Update hasApiKey for current provider
             const currentProvider = AI_PROVIDERS.find((p) => p.id === providerId);
-            if (currentProvider && !currentProvider.requiresApiKey) {
+            if (currentProvider && !currentProvider.requiresApiKey && !currentProvider.requiresAuth) {
               set((state) => {
                 state.hasApiKey = true;
               });

@@ -1,11 +1,13 @@
-import { invoke } from "@tauri-apps/api/core";
+import { openUrl } from "@tauri-apps/plugin-opener";
 import {
   AlertCircle,
   Check,
   CheckCircle,
   Eye,
   EyeOff,
+  Github,
   Key,
+  LogOut,
   RefreshCw,
   Trash2,
   X,
@@ -23,6 +25,15 @@ import Section, { SettingRow } from "@/ui/section";
 import Switch from "@/ui/switch";
 import { fetchAutocompleteModels } from "@/utils/autocomplete";
 import { cn } from "@/utils/cn";
+import {
+  completeCopilotAuth,
+  getCopilotAuthState,
+  initializeCopilotAuth,
+  initiateCopilotDeviceCodeFlow,
+  pollForCopilotAccessToken,
+  removeCopilotToken,
+  type CopilotAuthState,
+} from "@/utils/copilot-auth";
 import { getProvider } from "@/utils/providers";
 
 const DEFAULT_AUTOCOMPLETE_MODEL_ID = "openai/gpt-5-nano";
@@ -102,6 +113,17 @@ export const AISettings = () => {
   const hasProviderApiKey = useAIChatStore((state) => state.hasProviderApiKey);
   const checkAllProviderApiKeys = useAIChatStore((state) => state.checkAllProviderApiKeys);
 
+  // Copilot auth state
+  const [copilotAuthState, setCopilotAuthState] = useState<CopilotAuthState>({
+    isAuthenticated: false,
+    githubUsername: null,
+    avatarUrl: null,
+  });
+  const [isCopilotAuthenticating, setIsCopilotAuthenticating] = useState(false);
+  const [copilotDeviceCode, setCopilotDeviceCode] = useState<string | null>(null);
+  const [copilotUserCode, setCopilotUserCode] = useState<string | null>(null);
+  const [copilotVerificationUri, setCopilotVerificationUri] = useState<string | null>(null);
+
   // Check all provider API keys on mount
   useEffect(() => {
     checkAllProviderApiKeys();
@@ -176,6 +198,79 @@ export const AISettings = () => {
   useEffect(() => {
     void loadAutocompleteModels();
   }, []);
+
+  // Initialize Copilot auth state on mount
+  useEffect(() => {
+    const initCopilot = async () => {
+      await initializeCopilotAuth();
+      setCopilotAuthState(getCopilotAuthState());
+    };
+    void initCopilot();
+  }, []);
+
+  // Copilot auth handlers
+  const handleCopilotSignIn = async () => {
+    setIsCopilotAuthenticating(true);
+    setCopilotDeviceCode(null);
+    setCopilotUserCode(null);
+    setCopilotVerificationUri(null);
+
+    try {
+      const { deviceCode, userCode, verificationUri } = await initiateCopilotDeviceCodeFlow();
+      setCopilotDeviceCode(deviceCode);
+      setCopilotUserCode(userCode);
+      setCopilotVerificationUri(verificationUri);
+
+      // Open the verification URI in browser
+      await openUrl(verificationUri);
+
+      showToast({
+        message: `Enter code "${userCode}" at ${verificationUri}`,
+        type: "info",
+        duration: 10000,
+      });
+
+      // Start polling for the token
+      const token = await pollForCopilotAccessToken();
+
+      // Complete authentication
+      await completeCopilotAuth(token);
+      setCopilotAuthState(getCopilotAuthState());
+
+      showToast({
+        message: "Successfully signed in to GitHub Copilot",
+        type: "success",
+      });
+    } catch (error) {
+      console.error("Copilot sign-in error:", error);
+      showToast({
+        message: error instanceof Error ? error.message : "Failed to authenticate with GitHub Copilot",
+        type: "error",
+      });
+    } finally {
+      setIsCopilotAuthenticating(false);
+      setCopilotDeviceCode(null);
+      setCopilotUserCode(null);
+      setCopilotVerificationUri(null);
+    }
+  };
+
+  const handleCopilotSignOut = async () => {
+    try {
+      await removeCopilotToken();
+      setCopilotAuthState(getCopilotAuthState());
+      showToast({
+        message: "Signed out from GitHub Copilot",
+        type: "success",
+      });
+    } catch (error) {
+      console.error("Copilot sign-out error:", error);
+      showToast({
+        message: "Failed to sign out from GitHub Copilot",
+        type: "error",
+      });
+    }
+  };
 
   const providerOptions = getAvailableProviders().map((provider) => ({
     value: provider.id,
@@ -440,17 +535,77 @@ export const AISettings = () => {
 
       {providersNeedingAuth.length > 0 && (
         <Section title="Authentication">
-          {providersNeedingAuth.map((provider) => (
-            <SettingRow
-              key={provider.id}
-              label={provider.name}
-              description="Requires OAuth authentication"
-            >
-              <div className="flex items-center gap-2 rounded border border-border bg-secondary-bg px-3 py-1.5">
-                <span className="text-text-lighter text-xs">Coming Soon</span>
-              </div>
-            </SettingRow>
-          ))}
+          {providersNeedingAuth.map((provider) => {
+            // GitHub Copilot specific UI
+            if (provider.id === "github-copilot") {
+              return (
+                <SettingRow
+                  key={provider.id}
+                  label={provider.name}
+                  description={
+                    copilotAuthState.isAuthenticated
+                      ? `Signed in as ${copilotAuthState.githubUsername}`
+                      : "Sign in with your GitHub account to use Copilot"
+                  }
+                >
+                  <div className="flex items-center gap-2">
+                    {copilotAuthState.isAuthenticated ? (
+                      <>
+                        {copilotAuthState.avatarUrl && (
+                          <img
+                            src={copilotAuthState.avatarUrl}
+                            alt={copilotAuthState.githubUsername || "GitHub User"}
+                            className="h-6 w-6 rounded-full"
+                          />
+                        )}
+                        <div className="flex items-center gap-1.5 text-green-500 text-xs">
+                          <Check size={12} />
+                          <span>Connected</span>
+                        </div>
+                        <Button
+                          variant="ghost"
+                          size="xs"
+                          onClick={handleCopilotSignOut}
+                          className="gap-1.5 text-red-500 hover:bg-red-500/10 hover:text-red-500"
+                        >
+                          <LogOut size={12} />
+                          Sign Out
+                        </Button>
+                      </>
+                    ) : (
+                      <Button
+                        variant="outline"
+                        size="xs"
+                        onClick={handleCopilotSignIn}
+                        disabled={isCopilotAuthenticating}
+                        className="gap-1.5"
+                      >
+                        <Github size={12} />
+                        {isCopilotAuthenticating
+                          ? copilotUserCode
+                            ? `Enter code: ${copilotUserCode}`
+                            : "Starting..."
+                          : "Sign in with GitHub"}
+                      </Button>
+                    )}
+                  </div>
+                </SettingRow>
+              );
+            }
+
+            // Default placeholder for other OAuth providers
+            return (
+              <SettingRow
+                key={provider.id}
+                label={provider.name}
+                description="Requires OAuth authentication"
+              >
+                <div className="flex items-center gap-2 rounded border border-border bg-secondary-bg px-3 py-1.5">
+                  <span className="text-text-lighter text-xs">Coming Soon</span>
+                </div>
+              </SettingRow>
+            );
+          })}
         </Section>
       )}
 

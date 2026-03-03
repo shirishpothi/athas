@@ -1,4 +1,5 @@
 import { invoke } from "@tauri-apps/api/core";
+import { getCopilotToken } from "./copilot-auth";
 
 /**
  * Token management utilities for AI providers
@@ -8,6 +9,11 @@ import { invoke } from "@tauri-apps/api/core";
 // Get API token for a specific provider
 export const getProviderApiToken = async (providerId: string): Promise<string | null> => {
   try {
+    // Special handling for GitHub Copilot OAuth
+    if (providerId === "github-copilot") {
+      return await getCopilotToken();
+    }
+
     const token = (await invoke("get_ai_provider_token", {
       providerId,
     })) as string | null;

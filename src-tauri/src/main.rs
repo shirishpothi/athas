@@ -392,6 +392,12 @@ fn main() {
          store_ai_provider_token,
          get_ai_provider_token,
          remove_ai_provider_token,
+         // GitHub Copilot commands
+         store_copilot_token,
+         get_copilot_token,
+         remove_copilot_token,
+         github_copilot_check_cli_auth,
+         github_copilot_get_cli_token,
          // Auth token commands
          store_auth_token,
          get_auth_token,
